@@ -63,6 +63,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 details>summary::after{content:"+";margin-left:auto;font-size:20px;color:var(--mute)}details[open]>summary::after{content:"−"}
 .note{background:color-mix(in srgb,var(--yellow) 16%,var(--card));border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0}
 .okmsg{color:var(--green);font-size:14px;font-weight:600}
+ol.hk{padding-left:20px;margin:8px 0}ol.hk li{margin:0 0 8px}ol.hk .sm{margin-left:4px}
 /* today */
 .hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:center;border-top:6px solid var(--dc)}
 @media(max-width:560px){.hero{grid-template-columns:1fr}}
@@ -451,8 +452,14 @@ function avg7(){const sr=series();return sr.length?avgAt(sr,sr[sr.length-1].date
 function trend(){const sr=series();if(sr.length<4)return null;const last=sr[sr.length-1].date;const pts=sr.filter(p=>dayDiff(p.date,last)<21);if(pts.length<4)return null;const x=pts.map(p=>dayDiff(pts[0].date,p.date));if(x[x.length-1]<6)return null;const n=pts.length,mx=sum(x,v=>v)/n,my=sum(pts,p=>p.w)/n;let a=0,b=0;pts.forEach((p,i)=>{a+=(x[i]-mx)*(p.w-my);b+=(x[i]-mx)**2});return b?a/b:null}
 function latest(f){const d=Object.values(S.days).filter(d=>d&&d[f]>0).sort((a,b)=>a.date<b.date?1:-1)[0];return d?{v:+d[f],date:d.date}:null}
 function bodyFat(){const P=S.settings.profile,w=latest('waist'),n=latest('neck');if(!w)return {};const o={rfm:64-20*(P.height/w.v)};if(n&&w.v-n.v>0)o.navy=495/(1.0324-0.19077*Math.log10(w.v-n.v)+0.15456*Math.log10(P.height))-450;return o}
-/* band (JC VitalPro, imported from band/out/jc-daily.json) */
-function bandDays(){return Object.values(S.days).filter(d=>d&&d.band).sort((a,b)=>a.date<b.date?-1:1)}
+/* watch view of one day: JC band fields (weekly PC import) win; Apple Health (daily iPhone Shortcut, or an encrypted
+   backup) fills whatever the band import lacks, so Today/Body keep working between PC imports. Health steps win (phone + band). */
+const cln=o=>{const r={};for(const k in o||{})if(o[k]!=null&&o[k]!=='')r[k]=o[k];return r};
+function wv(o){if(!o)return null;const b=o.band,h=o.health;if(!h)return b||null;
+ const hb=cln({hrv:h.hrv,hrMin:h.hrMin??h.restingHr,spo2:h.spo2,temp:h.temp,bp:h.bp,sleepStages:h.sleepStages,
+  sleep:h.sleepMin?cln({min:h.sleepMin,start:h.sleepStart,end:h.sleepEnd,hr:h.sleepHr,spo2:h.sleepSpo2,src:'health'}):null});
+ const r={...hb,...cln(b)},st=h.steps??(b&&b.steps);if(st!=null)r.steps=st;return Object.keys(r).length?r:null}
+function bandDays(){return Object.values(S.days).map(d=>{const b=d&&wv(d);return b?{date:d.date,band:b}:null}).filter(Boolean).sort((a,b)=>a.date<b.date?-1:1)}
 function bandBase(k,upto,n=14){const v=bandDays().filter(d=>d.date<upto&&dayDiff(d.date,upto)<=n).map(d=>+k(d.band)).filter(x=>x>0);return v.length>=4?sum(v,x=>x)/v.length:null}
 function isRamp(){const ws=W();if(!ws.length)return true;const first=ws[ws.length-1].date;return dayDiff(first,today())<14}
 const work=sets=>(sets||[]).filter(s=>!s.wu);
@@ -539,7 +546,7 @@ function dataQuality(end=addDays(today(),-1)){const P=S.settings.profile,from=P.
  if(!n)return {score:null,items:[],partial:0,labelPct:null,notes:0,n:0};
  const pl=days.filter(d=>sched(d)!=='rest'),hasBand=bandDays().length>0;
  const items=[['Weigh-ins',days.filter(d=>(S.days[d]||{}).weight>0).length,n],['Complete food days',days.filter(foodOk).length,n]];
- if(hasBand)items.push(['Watch nights',days.filter(d=>{const b=(S.days[d]||{}).band;return b&&b.sleep&&b.sleep.min}).length,n]);
+ if(hasBand)items.push(['Watch nights',days.filter(d=>{const b=wv(S.days[d]);return b&&b.sleep&&b.sleep.min}).length,n]);
  if(pl.length)items.push(['Planned sessions logged',pl.filter(d=>workoutsOn(d).length).length,pl.length]);
  const kc=days.flatMap(d=>foodOk(d)?S.days[d].food:[]),kt=sum(kc,f=>f.k),kl=sum(kc.filter(f=>confOf(f)==='label'),f=>f.k);
  return {score:Math.round(100*sum(items,i=>i[1]/i[2])/items.length),items,partial:days.filter(d=>foodState(d)==='partial').length,labelPct:kt?Math.round(100*kl/kt):null,
@@ -691,7 +698,7 @@ function vToday(){const t=today(),P=S.settings.profile,day=S.days[t]||{},food=da
   <div class="checkin"><div class="qrow"><span class="ql">Energy</span><span class="qb">${[1,2,3,4,5].map(n=>cb(day.feel===n,'feel',`data-v="${n}" aria-label="Energy ${n}, ${FEEL[n]}"`,n)).join('')}</span><span class="qh">${day.feel?FEEL[day.feel]:'1 drained · 5 great'}</span></div>
   <div class="qrow"><span class="ql">Soreness</span><span class="qb">${SORE.map((s,i)=>cb(day.sore===i,'sore',`data-v="${i}"`,s)).join('')}</span></div></div>
   ${plan==='rest'&&!done.length&&!S.active?'<button class="ghost wide sm" data-act="tab" data-t="train" style="margin-top:12px">Train anyway</button>':''}
-  <p class="tiny mute">${c.r.src==='watch'?`Recovery: watch data from ${c.r.night===t?'last night':fmtS(c.r.night)} vs your own normal, plus energy.`:(()=>{const bd=bandDays(),lw=bd.length?bd[bd.length-1].date:null,miss=lw?`No watch data for last night (latest ${fmtS(lw)}).`:'Import watch data for sleep and HRV.';return c.r.src==='feel'?'Recovery from your energy rating only. '+miss:miss})()} Muscles: soreness and anything trained in the last 48 h.</p></section>`;
+  <p class="tiny mute">${c.r.src==='watch'?`Recovery: watch data from ${c.r.night===t?'last night':fmtS(c.r.night)} vs your own normal, plus energy.`:(()=>{const bd=bandDays(),lw=bd.length?bd[bd.length-1].date:null,miss=lw?`No watch data for last night (latest ${fmtS(lw)}).`:'Set up the iPhone Shortcut in Me for sleep and HRV.';return c.r.src==='feel'?'Recovery from your energy rating only. '+miss:miss})()} Muscles: soreness and anything trained in the last 48 h.</p></section>`;
  let ses;
  if(S.active){const A=S.active,AD=DAYS[A.day]||DAYS.custom;ses=`<section class="card plan" style="--dc:${AD.c}"><div class="kick">In progress</div><div class="dayname">${esc(AD.n)}</div><button class="pri wide" data-act="tab" data-t="train">Resume workout</button></section>`}
  else if(done.length){const w=done[0];ses=`<section class="card plan" style="--dc:${DAYS[w.day]?.c||'var(--green)'}"><div class="kick">Today’s session</div><div class="dayname">${esc(DAYS[w.day]?.n||'Workout')} ✓</div><p class="small mute">${Math.round((w.end-w.start)/6e4)} min · ${nsets(w)} sets · ${nf(vol(w))} kg lifted</p><button class="wide" data-act="view-w" data-id="${esc(w.id)}">View session</button></section>`}
@@ -707,7 +714,7 @@ function vToday(){const t=today(),P=S.settings.profile,day=S.days[t]||{},food=da
   <div class="wrow"><label>Morning weight (kg)<input id="t-weight" type="number" inputmode="decimal" step="any" data-df="weight" data-date="${t}" value="${esc(day.weight??'')}" placeholder="${lastW?'last '+lastW.w:'e.g. 90.8'}"></label><p class="small">${weightNote(t)||'<span class="mute">After the bathroom, before food or water. The 7-day average is what counts.</span>'}</p></div></section>`;
  const att=[],y=addDays(t,-1),yo=S.days[y]||{};
  if(foodState(y)==='partial'&&yo.foodDone==null)att.push(`<div class="att"><span>Yesterday’s food log has only ${nf(sum(yo.food,f=>f.k))} kcal. Was that everything you ate?</span><div class="row"><button class="sm" data-act="food-done" data-d="${y}" data-v="1">Yes, complete</button><button class="sm ghost" data-act="food-done" data-d="${y}" data-v="0">No, partial</button></div></div>`);
- const bd=bandDays();if(bd.length){const age=dayDiff(bd[bd.length-1].date,t);if(age>=4)att.push(`<div class="att"><span>Watch data is ${age} days old. Back up the iPhone, run <code>python band/sync.py</code>, then import it in Me.</span><div class="row"><button class="sm ghost" data-act="tab" data-t="me">Open Me</button></div></div>`)}
+ const bd=bandDays();if(bd.length){const age=dayDiff(bd[bd.length-1].date,t);if(age>=2)att.push(`<div class="att"><span>Watch data is ${age} days old. ${(S.settings.hk||{}).key?'Open JC VitalPro on your iPhone, then run the “Gym Log sync” Shortcut.':'Set up the iPhone Shortcut in Me so it arrives every day by itself.'}</span><div class="row"><button class="sm ghost" data-act="tab" data-t="me">Open Me</button></div></div>`)}
  const note=`<section class="card">${head('Note for the coach','<span class="small mute">optional</span>')}<p class="small mute">Anything unusual today? Tag it so the AI reads your sleep, HRV and weight correctly.</p>
   <div class="tags">${TAGS.map(([k,l])=>cb((day.tags||[]).includes(k),'tag',`data-k="${k}" data-d="${t}"`,esc(l))).join('')}</div>
   <textarea id="t-note" data-note="${t}" rows="2" maxlength="500" placeholder="e.g. Wedding dinner, ate late. Slept at 3 am. Left knee twinge on squats.">${esc(day.note||'')}</textarea></section>`;
@@ -808,10 +815,10 @@ function spark(vals,color){const pts=vals.map((v,i)=>[i,v]).filter(p=>p[1]!=null
  const X=i=>(i/n*96+2).toFixed(1),Y=v=>(28-(v-lo)/(hi-lo)*24).toFixed(1),P=pts.map(p=>X(p[0])+','+Y(p[1])).join(' '),L=pts[pts.length-1];
  return `<svg class="spk" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${P}" fill="none" style="stroke:${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="${X(L[0])}" cy="${Y(L[1])}" r="2.6" style="fill:${color}" vector-effect="non-scaling-stroke"/></svg>`}
 function watchCards(){const bd=bandDays();if(!bd.length)return '';const t=today(),N=30,dates=[...Array(N)].map((_,i)=>addDays(t,i-N+1));
- const B=d=>(S.days[d]&&S.days[d].band)||null;
+ const B=d=>wv(S.days[d]);
  const night=[...bd].reverse().find(x=>x.band.sleep&&x.band.sleep.min);
  let last='';if(night){const b=night.band,s=b.sleep,st=b.sleepStages,tot=st?STAGES.reduce((a,k)=>a+(+st[k[0]]||0),0):0;
-  last=`<section class="card"><div class="row"><h2>${dayDiff(night.date,t)<=1?'Last night':'Latest night'}</h2><span class="sp small mute">${fmt(night.date)}${s.src==='raw'?' · rebuilt from watch data':''}</span></div>
+  last=`<section class="card"><div class="row"><h2>${dayDiff(night.date,t)<=1?'Last night':'Latest night'}</h2><span class="sp small mute">${fmt(night.date)}${s.src==='raw'?' · rebuilt from watch data':s.src==='health'?' · via Apple Health':''}</span></div>
   ${st&&tot?`<div class="stg" role="img" aria-label="Sleep stages">${STAGES.map(k=>+st[k[0]]?`<i style="flex:${+st[k[0]]};background:${k[2]}"></i>`:'').join('')}</div>
   <div class="legend" style="margin-top:6px">${STAGES.map(k=>`<span><i style="background:${k[2]}"></i>${k[1]} ${hm(st[k[0]])}</span>`).join('')}</div>`:''}
   <div class="tiles" style="margin-top:10px"><div class="tile"><span class="small mute">Asleep</span><span class="big">${hm(s.min)}</span><span class="small mute">${esc(s.start||'')}–${esc(s.end||'')}${s.score?' · score '+Math.round(s.score):''}</span></div>
@@ -830,11 +837,11 @@ function watchCards(){const bd=bandDays();if(!bd.length)return '';const t=today(
   const lastV=[...vals].reverse().find(v=>v!=null),avg=sum(have,v=>v)/have.length;
   return `<div class="wt"><div class="wl"><span class="small mute">${l}</span><span class="wv num">${fv(lastV,false)}</span><span class="small mute">30-day avg ${fv(avg,true)}</span></div>${spark(vals,c)}<span class="wh">${hint}</span></div>`}).join('');
  return last+`<section class="card"><div class="row"><h2>Watch trends</h2><span class="sp small mute">last 30 days</span></div><div class="wgrid">${tiles}</div>
- <p class="small mute">From your JC band. Big number = latest day. HRV rising and sleeping heart rate falling over weeks usually means training and sleep are working.</p></section>`}
+ <p class="small mute">From your JC band (daily through Apple Health; stress and BP only come with the weekly PC import). Big number = latest day. HRV rising and sleeping heart rate falling over weeks usually means training and sleep are working.</p></section>`}
 
 /* ---------- stats & insights ---------- */
 /* one normalised record per day: manual logs, band (watch), Apple Health and the day's context (check-in, tags, note) */
-function dayRec(d){const o=S.days[d]||{},b=o.band||{},h=o.health||{},f=o.food||[],s=b.sleep||{},st=b.sleepStages||{},ws=workoutsOn(d);
+function dayRec(d){const o=S.days[d]||{},b=wv(o)||{},h=o.health||{},f=o.food||[],s=b.sleep||{},st=b.sleepStages||{},ws=workoutsOn(d);
  const sleepMin=s.min||h.sleepMin||(o.sleep?o.sleep*60:null);
  return {date:d,weight:o.weight||null,waist:o.waist||null,steps:o.steps!=null?+o.steps:(h.steps??b.steps??null),cardio:o.cardio!=null?+o.cardio:(h.workoutMin??null),
   food:f.length>0,foodState:foodState(d),foodOk:foodOk(d),protein:f.length?sum(f,x=>x.p):null,kcal:f.length?sum(f,x=>x.k):null,
@@ -956,7 +963,7 @@ function pStrength(){const ws=W(),exs=[...new Set(ws.flatMap(w=>(w.ex||[]).map(e
  <section class="card">${head('All lifts','<span class="small mute">est. 1-rep max (Epley)</span>')}<table><thead><tr><th>Exercise</th><th>Best</th><th>Change</th><th>Sessions</th></tr></thead><tbody>${rows.map(r=>`<tr><td><button class="exn" data-act="prog-ex" data-x="${esc(r.x)}">${esc(exInfo(r.x).n)}</button></td><td class="num">${r1(r.best)}</td><td class="${r.ch>0.005?'upg':r.ch<-0.005?'dng':''}">${r.n>1?(r.ch>=0?'+':'')+Math.round(r.ch*100)+'%':'—'}</td><td>${r.n}</td></tr>`).join('')}</tbody></table>
  <p class="tiny mute">Estimated 1-rep max from your best working set each session. Holding or rising while you lose weight means you are keeping muscle.</p></section>`}
 function pRecovery(){const w=watchCards();
- if(!w)return `<section class="card">${head('Recovery')}<p>No watch data yet.</p><p class="small mute">Weekly: back up your iPhone in the Apple Devices app, run <code>python band/sync.py</code>, then import <code>band/out/gymlog-import.json</code> in Me. Sleep stages, HRV, heart rate, SpO2 and skin temperature then show here, and Today uses them for the daily call.</p><button data-act="tab" data-t="me">Go to import</button></section>`;
+ if(!w)return `<section class="card">${head('Recovery')}<p>No watch data yet.</p><p class="small mute">Set up the iPhone Shortcut in Me → Watch &amp; Apple Health data: it sends your band's data from Apple Health every day. Sleep stages, HRV, heart rate, SpO2 and skin temperature then show here, and Today uses them for the daily call.</p><button data-act="tab" data-t="me">Go to import</button></section>`;
  return `<section class="card">${head('How to read this')}<p class="small">Each number is judged against <b>your own</b> normal, not a population average. Rising HRV and falling sleeping heart rate over weeks mean training and sleep are working. One bad night means little; 3 in a row is worth easing off for. Tags on Today (alcohol, sick, travel…) explain most odd days.</p></section>`+w}
 
 /* full-context markdown report for an AI coach */
@@ -1068,15 +1075,124 @@ function numSheet(d){const o=S.days[d]||{},r=dayRec(d),f=(k,l,ph,mode='numeric')
  <div class="g3" style="margin-top:8px">${f('steps','Steps',r.steps??'0')}${f('cardio','Badminton min','0')}${f('sleep','Sleep h',r.sleepMin?r1(r.sleepMin/60):'—','decimal')}</div>
  <p class="tiny mute">Imported watch / Apple Health values show as the placeholder. Type a number to override; clear it to go back to the imported value.</p>`}
 
+/* ---------- watch / Apple Health import ---------- */
+/* merge imported band days and Apple Health days into the log; returns the changed dates. A manual field is auto-filled
+   only if it is empty or was filled by an import earlier (<field>Src); a typed value always wins. */
+function mergeImport(band,health){const changed=new Set(),ok=k=>/^\d{4}-\d{2}-\d{2}$/.test(k);
+ const fill=(d,k,val,src)=>{if(val==null||val==='')return false;if(d[k]!=null&&!['band','health'].includes(d[k+'Src']))return false;if(d[k]===val&&d[k+'Src']===src)return false;d[k]=val;d[k+'Src']=src;return true};
+ for(const [date,raw] of Object.entries(band||{})){if(!ok(date)||!raw)continue;const {actRaw,...v}=raw,d=dayObj(date);let ch=JSON.stringify(d.band)!==JSON.stringify(v);d.band=v;
+  if(!(health&&health[date]&&health[date].steps!=null)&&!(d.health&&d.health.steps!=null))ch=fill(d,'steps',v.steps,'band')||ch;
+  ch=fill(d,'sleep',v.sleep&&v.sleep.min?r1(v.sleep.min/60):null,'band')||ch;if(ch)changed.add(date)}
+ for(const [date,h] of Object.entries(health||{})){if(!ok(date)||!h)continue;const d=dayObj(date),nh={...(d.health||{}),...h};let ch=JSON.stringify(d.health)!==JSON.stringify(nh);d.health=nh;
+  ch=fill(d,'steps',nh.steps!=null?Math.round(nh.steps):null,'health')||ch;
+  ch=fill(d,'cardio',nh.workoutMin?Math.round(nh.workoutMin):null,'health')||ch;
+  if(!d.band||!d.band.sleep)ch=fill(d,'sleep',nh.sleepMin?r1(nh.sleepMin/60):null,'health')||ch;
+  if(ch)changed.add(date)}
+ changed.forEach(touchDay);return changed}
+/* Apple Health from the iPhone Shortcut. The Shortcut sends plain text: a "gymlog-health 1" line, then sections
+   "@<metric>.<field>" each followed by one line per sample (Shortcuts joins a list with new lines).
+   Fields: d = date, s/e = start/end date, v = value. Re-sending overlapping days is safe. */
+const HK_M=[['steps','Steps','dv','Group By Day'],['sleep','Sleep Analysis','sev',''],['hrv','Heart Rate Variability','dv',''],['rhr','Resting Heart Rate','dv',''],
+ ['hr','Heart Rate','dv',''],['spo2','Blood Oxygen','dv',''],['wk','Workouts','sev',''],['temp','Body Temperature','dv','optional'],['bps','Blood Pressure Systolic','dv','optional'],['bpd','Blood Pressure Diastolic','dv','optional']];
+const hkTemplate=()=>['gymlog-health 1',...HK_M.flatMap(([k,l,f])=>[...f].flatMap(c=>['@'+k+'.'+c,`[${l} → ${c==='e'?'End Date':c==='v'?(k==='wk'?'Type':'Value'):'Start Date'}]`]))].join('\n');
+function hkNum(s){s=String(s).trim().replace(/[^\d.,\-]/g,'');if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,'');else if(/^-?\d+,\d+$/.test(s))s=s.replace(',','.');const n=parseFloat(s);return isFinite(n)?n:null}
+function hkDate(s){s=String(s).trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return new Date(+m[1],m[2]-1,+m[3]);
+ const t=Date.parse(s);if(!isNaN(t))return new Date(t);m=s.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/);return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)):null}
+const hkStage=v=>{const s=String(v).toLowerCase().trim();if(/^\d$/.test(s))return ['bed','asleep','awake','light','deep','rem'][+s]||null;
+ return s.includes('deep')?'deep':s.includes('rem')?'rem':s.includes('core')||s.includes('light')?'light':s.includes('awake')?'awake':s.includes('bed')?'bed':s.includes('sleep')?'asleep':null};
+function hkParse(txt){txt=String(txt||'').replace(/\r/g,'');if(!/gymlog-health/.test(txt))throw new Error('not Gym Log health text');
+ const sec={},stats={bad:0,ph:0};let cur=null;
+ for(const raw of txt.split('\n')){const l=raw.trim();if(!l)continue;const m=l.match(/^@(\w+)\.([a-z])$/);
+  if(m){cur=(sec[m[1]]=sec[m[1]]||{})[m[2]]=[];continue}if(/^\[.*\]$/.test(l)){stats.ph++;continue}if(cur)cur.push(l)}
+ const zip=(k,fs)=>{const o=sec[k]||{},n=Math.min(...fs.map(f=>(o[f]||[]).length));return [...Array(n)].map((_,i)=>fs.map(f=>o[f][i]))};
+ const pts=(k,norm=v=>v)=>zip(k,['d','v']).map(([d,v])=>{const t=hkDate(d),n=hkNum(v);if(!t||n==null){stats.bad++;return null}return [t,norm(n)]}).filter(Boolean);
+ const days={},D=k=>days[k]||(days[k]={}),byDay=p=>{const o={};p.forEach(([t,v])=>(o[ds(t)]=o[ds(t)]||[]).push(v));return o},mean=a=>sum(a,x=>x)/a.length;
+ const P={steps:pts('steps'),hrv:pts('hrv',v=>v<1?v*1000:v),rhr:pts('rhr'),hr:pts('hr'),spo2:pts('spo2',v=>v<=1.5?v*100:v),temp:pts('temp',v=>v>50?(v-32)*5/9:v),bps:pts('bps'),bpd:pts('bpd')};
+ for(const [k,a] of Object.entries(byDay(P.steps)))D(k).steps=Math.round(sum(a,x=>x));
+ for(const [k,a] of Object.entries(byDay(P.hrv)))D(k).hrv=r1(mean(a));
+ for(const [k,a] of Object.entries(byDay(P.rhr)))D(k).restingHr=Math.round(mean(a));
+ for(const [k,a] of Object.entries(byDay(P.hr)))D(k).hrMin=Math.round(Math.min(...a));
+ for(const [k,a] of Object.entries(byDay(P.spo2)))D(k).spo2=r1(mean(a));
+ for(const [k,a] of Object.entries(byDay(P.temp)))D(k).temp=Math.round(mean(a)*100)/100;
+ const bs=byDay(P.bps),bd=byDay(P.bpd);for(const k in bs)if(bd[k])D(k).bp=[Math.round(mean(bs[k])),Math.round(mean(bd[k]))];
+ /* sleep: one minute-by-minute timeline per night (keyed by wake day; 18:00 or later counts toward the next day) so overlapping
+    sources are not double counted; a specific stage beats "asleep", which beats "awake", which beats "in bed" */
+ const PRI={bed:0,awake:1,asleep:2,light:3,rem:3,deep:3},nights={};let nSeg=0;
+ for(const [s,e,v] of zip('sleep',['s','e','v'])){const a=hkDate(s),b=hkDate(e),st=hkStage(v);if(!a||!b||!st||b<=a||b-a>16*3600e3){stats.bad++;continue}nSeg++;
+  const key=ds(new Date(+b+6*3600e3)),m=nights[key]||(nights[key]=new Map());
+  for(let t=Math.floor(a/6e4);t<Math.floor(b/6e4);t++){const o=m.get(t);if(o==null||PRI[st]>PRI[o])m.set(t,st)}}
+ let nN=0;for(const [k,m] of Object.entries(nights)){const sl=[...m].filter(([,s])=>PRI[s]>=2).map(([t])=>t);if(sl.length<30)continue;
+  const t0=Math.min(...sl),t1=Math.max(...sl)+1,c={deep:0,light:0,rem:0,awake:0,asleep:0};m.forEach((s,t)=>{if(t>=t0&&t<t1&&c[s]!=null)c[s]++});
+  const r=D(k),a0=new Date(t0*6e4),a1=new Date(t1*6e4),inW=p=>p.filter(([t])=>t>=a0&&t<=a1).map(x=>x[1]);nN++;
+  r.sleepMin=c.deep+c.light+c.rem+c.asleep;r.sleepStart=hhmm(a0);r.sleepEnd=hhmm(a1);
+  if(c.deep+c.light+c.rem)r.sleepStages={deep:c.deep,light:c.light,rem:c.rem,awake:c.awake};
+  const sh=inW(P.hr),so=inW(P.spo2);if(sh.length)r.sleepHr=Math.round(mean(sh));if(so.length)r.sleepSpo2=r1(mean(so))}
+ let nW=0;for(const [s,e,v] of zip('wk',['s','e','v'])){const a=hkDate(s),b=hkDate(e);if(!a||!b){stats.bad++;continue}const min=Math.round((b-a)/6e4);if(min<2)continue;
+  const r=D(ds(a));(r.workouts=r.workouts||[]).push({type:String(v).slice(0,40),min});nW++}
+ for(const r of Object.values(days))if(r.workouts)r.workoutMin=sum(r.workouts.filter(w=>!/walk/i.test(w.type)),w=>w.min);
+ Object.assign(stats,{steps:Object.keys(byDay(P.steps)).length,sleep:nN,hrv:P.hrv.length,rhr:P.rhr.length,hr:P.hr.length,spo2:P.spo2.length,temp:P.temp.length,bp:P.bps.length,wk:nW});
+ return {days,stats}}
+/* the oldest day in a payload may be cut off by the Shortcut's date window: only fill gaps there. Night sleep and past days' steps
+   only grow as data arrives, so a smaller value means a cut-off window and the stored one is kept. */
+const SLEEP_K=['sleepMin','sleepStart','sleepEnd','sleepStages','sleepHr','sleepSpo2'];
+function hkMerge(days){const first=Object.keys(days).sort()[0],t=today(),out={};
+ for(const [k,h] of Object.entries(days)){const old=(S.days[k]&&S.days[k].health)||{},n={...h};
+  if(k===first)for(const f in n)if(old[f]!=null)delete n[f];
+  if(old.sleepMin&&n.sleepMin!=null&&n.sleepMin<old.sleepMin)SLEEP_K.forEach(f=>delete n[f]);
+  if(k<t&&old.steps!=null&&n.steps!=null&&n.steps<old.steps)delete n.steps;
+  if(Object.keys(n).length)out[k]=n}
+ return out}
+function hkImport(txt,via){const {days,stats}=hkParse(txt),ch=mergeImport({},hkMerge(days));
+ S.settings.hk={...(S.settings.hk||{}),at:Date.now(),via,stats,err:''};touchSet();return ch.size}
+const hkURL=()=>{const k=(S.settings.hk||{}).key;return k&&UID?`https://firestore.googleapis.com/v1/projects/${FB_CONFIG.projectId}/databases/(default)/documents/users/${UID}/inbox/${k}`:''};
+const HK_RULES=`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each signed-in person can read and write only their own data.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // iPhone Shortcut drop box: whoever holds a key you created in the app may leave one text field (no reading).
+    match /users/{uid}/inbox/{key} {
+      allow create, update: if exists(/databases/$(database)/documents/users/$(uid)/keys/$(key))
+        && request.resource.data.keys().hasOnly(['p'])
+        && request.resource.data.p is string && request.resource.data.p.size() < 900000;
+    }
+  }
+}`;
+const when=t=>{const d=new Date(t);return (ds(d)===today()?'today':fmtS(ds(d)))+' '+hhmm(d)};
+function hkStatus(){const h=S.settings.hk||{};if(h.err)return `Last phone sync ${when(h.at)} could not be read: ${h.err}.`;if(!h.at)return h.key?'Waiting for the first run of the Shortcut.':'';
+ const s=h.stats||{},parts=[['steps','days of steps'],['sleep','nights of sleep'],['hrv','HRV readings'],['rhr','resting HR'],['hr','heart-rate readings'],['spo2','SpO2 readings'],['temp','temperature readings'],['bp','BP readings'],['wk','workouts']].filter(([k])=>s[k]).map(([k,l])=>s[k]+' '+(s[k]===1?l.replace(/s/,''):l));
+ return `Last phone sync ${when(h.at)}: ${parts.join(', ')||'no samples found'}.${s.bad?` ${s.bad} lines could not be read (set every date to ISO 8601).`:''}${s.ph?` ${s.ph} [ … ] placeholders still need a variable.`:''}`}
+function hkCard(){const h=S.settings.hk||{},st=hkStatus(),fb=MODE==='firebase';
+ const copy=(c,l)=>`<button class="sm" data-act="hk-copy" data-c="${c}">${l}</button>`;
+ const setup=fb&&UID&&h.key?`<details${ui.hkOpen||!h.at?' open':''}><summary class="small"><b>iPhone Shortcut setup</b> (once, about 10 minutes)</summary><ol class="small hk">
+  <li><b>Band → Apple Health.</b> iPhone Settings → Health → Data Access &amp; Devices → JC VitalPro → Turn On All. Then check Health → Browse → Sleep and Heart show band data.</li>
+  <li><b>Firebase, once, on the PC.</b> console.firebase.google.com → project ${esc(FB_CONFIG.projectId)} → Firestore → Rules → replace everything with these rules → Publish. ${copy('rules','Copy rules')}</li>
+  <li><b>Shortcuts app → +</b>, name it “Gym Log sync”. Add <b>Find Health Samples</b> once per type, each with “Start Date is in the last 7 days”: Steps (turn on <b>Group By Day</b>), Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Heart Rate, Blood Oxygen, Workouts. Optional: Body Temperature, Blood Pressure.</li>
+  <li><b>Text</b> action: paste this template ${copy('tpl','Copy template')}. Replace each <code>[ … ]</code> line with that action's variable: Select Variable → tap the matching Find action → tap the inserted variable → pick the property named in the brackets. On every date, set <b>Date Format → ISO 8601</b>. Delete the sections for types you skipped.</li>
+  <li><b>Get Contents of URL</b>: URL ${copy('url','Copy link')} · Method <b>PATCH</b> · Request Body <b>JSON</b> → add <code>fields</code> (Dictionary) → inside it <code>p</code> (Dictionary) → inside it <code>stringValue</code> (Text) = the Text variable.</li>
+  <li><b>Run it once</b> and allow Health access. Within seconds the line above says “Last phone sync today”.</li>
+  <li><b>Make it automatic:</b> Shortcuts → Automation → + → <b>Time of Day</b> 10:00, Daily, Run Immediately → Gym Log sync. Add a second: <b>App</b> → JC VitalPro → Is Closed → Run Immediately, so it sends right after the band syncs.</li></ol>
+  <p class="tiny mute">The link only lets the Shortcut drop data in; nobody can read with it. Lost phone or shared link? <button class="sm ghost" data-act="hk-setup">Make a new link</button></p></details>`
+  :fb&&UID?`<button class="pri" data-act="hk-setup">Set up iPhone auto-sync</button>`
+  :fb?`<p class="small">Sign in (top right) on this device first; the Shortcut sends to your account.</p>`:`<p class="small mute">Automatic sync works in the self-hosted app. Here: end the Shortcut with Copy to Clipboard, then tap Paste.</p>`;
+ return `<section class="card">${head('Watch &amp; Apple Health data')}${st?`<p class="small"${h.err?' style="color:var(--red)"':''}>${esc(st)}</p>`:''}
+ <p class="small mute">JC VitalPro writes your band's data to Apple Health; a Shortcut on your iPhone sends the last 7 days here every morning. Re-sending is safe: nothing is counted twice, and anything you typed yourself wins.</p>
+ ${setup}<p class="okmsg">${esc(ui.msg.hk||'')}</p>
+ <details style="margin-top:8px"><summary class="small">Paste from the Shortcut instead</summary><p class="tiny mute">If the Shortcut ends with Copy to Clipboard, tap Paste. If the clipboard is blocked, paste into the box first.</p>
+  <textarea id="hk-txt" rows="3" placeholder="gymlog-health 1 …"></textarea><button class="sm" data-act="hk-paste" style="margin-top:6px">Paste</button></details>
+ <details style="margin-top:8px"><summary class="small">Weekly PC import (adds band-only scores: stress, BP estimate, recovery)</summary>${(()=>{const bi=S.settings.bandImport;return bi&&bi.at?`<p class="tiny mute">Last PC import ${fmtS(ds(new Date(bi.at)))}.</p>`:''})()}
+  <p class="tiny mute">Back up the iPhone in the Apple Devices app, run <code>python band/sync.py</code>, then choose <code>band/out/gymlog-import.json</code>.</p>
+  <div class="row"><label style="flex:1">gymlog-import.json<input id="band-file" type="file" accept=".json,application/json"></label><button data-act="band-import" style="align-self:end">Import</button></div><p class="okmsg">${esc(ui.msg.band||'')}</p></details></section>`}
+
 /* ---------- Me: settings and data ---------- */
 function vMe(){const P=S.settings.profile,st=S.settings;
  const pf=(k,l,t='number')=>`<label>${l}<input id="p-${k}" type="${t}" ${t==='number'?'inputmode="decimal" step="any"':''} data-pf="${k}" value="${esc(P[k]??'')}"></label>`;
  return `<section class="card">${head('Profile &amp; targets')}<div class="g2">${pf('name','Name','text')}${pf('age','Age')}${pf('height','Height (cm)')}${pf('start','Start weight (kg)')}<label>Start date<input id="p-startDate" type="date" data-pf="startDate" value="${esc(P.startDate)}"></label>${pf('goal','Goal weight (kg)')}${pf('kcal','Calories / day')}${pf('protein','Protein g / day')}${pf('steps','Steps / day')}${pf('cardio','Badminton / cardio min')}</div>
  <p class="small mute">Set your targets above; they drive the meters, insights and coach report.</p></section>
  <section class="card">${head('About you, for the AI coach')}<label>Goals, lifestyle, diet. Goes into the coach report and stays private.<textarea id="p-about" data-pf="about" rows="4" placeholder="e.g. Objective: lean, defined look. Lifestyle: 2 h/day, late bedtimes, vegetarian-leaning Indian food.">${esc(P.about??ATHLETE)}</textarea></label><p class="tiny mute">For things that happen on one day (illness, a party, travel), use “Note for the coach” on Today instead.</p></section>
- <section class="card">${head('Watch &amp; Apple Health data')}${(()=>{const bi=st.bandImport,bd=bandDays();return bd.length?`<p class="small">${bd.length} days imported, ${fmtS(bd[0].date)} to ${fmtS(bd[bd.length-1].date)}${bi&&bi.at?` · last import ${fmtS(ds(new Date(bi.at)))}`:''}.</p>`:''})()}
- <p class="small mute">Weekly: back up your iPhone in the Apple Devices app, run <code>python band/sync.py</code> on the PC, then choose <code>band/out/gymlog-import.json</code> here. It syncs to your phone through your account. Steps and sleep fill in automatically unless you typed your own.</p>
- <div class="row"><label style="flex:1">gymlog-import.json<input id="band-file" type="file" accept=".json,application/json"></label><button data-act="band-import" style="align-self:end">Import</button></div><p class="okmsg">${esc(ui.msg.band||'')}</p></section>
+ ${hkCard()}
  <section class="card">${head('Backup &amp; sync')}<p class="small" id="sync-detail">${esc(syncText())}</p>${MODE==='firebase'?(UID?'<button class="sm ghost" data-act="sign-out">Sign out</button>':'<button class="sm pri" data-act="signin">Sign in to sync</button>'):''}
  <div class="row" style="margin-top:8px">${DL?'<button data-act="export-file">Save backup file</button>':''}<button data-act="export-copy">Copy backup</button><span class="okmsg">${esc(ui.msg.bk||'')}</span></div>
  <details style="margin-top:10px"><summary class="small">Restore from backup</summary><label style="margin-top:6px">Backup file<input id="imp-file" type="file" accept=".json,application/json"></label><label style="margin-top:6px">…or paste backup text<textarea id="imp-txt"></textarea></label><button style="margin-top:6px" data-act="import">Restore</button></details>
@@ -1238,21 +1354,19 @@ const act={
   try{const o=JSON.parse(await f.text());
    /* accepts jc-daily.json ({app:'jc-band',days}) or the combined gymlog-import.json ({app:'gymlog-import',band:{days},health:{days}}) */
    const band=o.app==='jc-band'?o.days:o.app==='gymlog-import'?(o.band&&o.band.days)||{}:null,health=o.app==='gymlog-import'?(o.health&&o.health.days)||{}:{};
-   if(!band)throw 0;const changed=new Set();const ok=k=>/^\d{4}-\d{2}-\d{2}$/.test(k);
-   /* auto-fill a manual field only if it is empty or was filled by an import earlier; a typed value always wins */
-   const fill=(d,k,val,src)=>{if(val==null||val==='')return false;if(d[k]!=null&&!['band','health'].includes(d[k+'Src']))return false;if(d[k]===val&&d[k+'Src']===src)return false;d[k]=val;d[k+'Src']=src;return true};
-   for(const [date,raw] of Object.entries(band)){if(!ok(date)||!raw)continue;const {actRaw,...v}=raw,d=dayObj(date);let ch=JSON.stringify(d.band)!==JSON.stringify(v);d.band=v;
-    if(!(health[date]&&health[date].steps!=null))ch=fill(d,'steps',v.steps,'band')||ch;
-    ch=fill(d,'sleep',v.sleep&&v.sleep.min?r1(v.sleep.min/60):null,'band')||ch;if(ch)changed.add(date)}
-   for(const [date,h] of Object.entries(health)){if(!ok(date)||!h)continue;const d=dayObj(date);let ch=JSON.stringify(d.health)!==JSON.stringify(h);d.health=h;
-    ch=fill(d,'steps',h.steps!=null?Math.round(h.steps):null,'health')||ch;
-    ch=fill(d,'cardio',h.workoutMin?Math.round(h.workoutMin):null,'health')||ch;
-    if(!d.band||!d.band.sleep)ch=fill(d,'sleep',h.sleepMin?r1(h.sleepMin/60):null,'health')||ch;
-    if(ch)changed.add(date)}
-   changed.forEach(touchDay);
+   if(!band)throw 0;const changed=mergeImport(band,health);
    S.settings.bandImport={at:Date.now(),backupDate:o.backupDate||'',device:o.device||'',health:Object.keys(health).length};touchSet();
    const n=changed.size;ui.msg.band=n?`Imported: ${n} day${n>1?'s':''} updated${Object.keys(health).length?' (watch + Apple Health)':''}.`:'Already up to date.'}
   catch(e){ui.msg.band='That does not look like gymlog-import.json or jc-daily.json from the extractor.'}render()},
+ 'hk-setup':async()=>{if(MODE!=='firebase'||!FB||!UID){openSheet(authSheet());return}const {F,fs}=FB,old=(S.settings.hk||{}).key;
+  const a=new Uint8Array(24);crypto.getRandomValues(a);const key=btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  try{await F.setDoc(F.doc(fs,'users',UID,'keys',key),{at:Date.now()});if(old)F.deleteDoc(F.doc(fs,'users',UID,'keys',old)).catch(()=>{});
+   S.settings.hk={...(S.settings.hk||{}),key};touchSet();ui.hkOpen=true;ui.msg.hk=old?'New link made; the old one has stopped working. Paste the new link into the Shortcut.':''}
+  catch(e){ui.msg.hk='Could not create the link ('+(e&&e.code||'error')+'). Check you are online and signed in.'}render()},
+ 'hk-copy':async b=>{const v={url:hkURL(),tpl:hkTemplate(),rules:HK_RULES}[b.dataset.c];if(!v)return;try{await navigator.clipboard.writeText(v);toast('Copied')}catch(e){openSheet(`<h2>Copy this</h2><textarea rows="10" readonly>${esc(v)}</textarea><button class="ghost" data-act="close" style="margin-top:8px">Close</button>`)}},
+ 'hk-paste':async()=>{let t=(($('#hk-txt')||{}).value||'').trim();if(!t)try{t=(await navigator.clipboard.readText()).trim()}catch(e){}
+  if(!t){ui.msg.hk='The clipboard was empty or blocked: paste into the box, then tap Paste.';render();return}
+  try{const n=hkImport(t,'paste');ui.msg.hk=n?`Apple Health: ${n} day${n>1?'s':''} updated.`:'Apple Health: already up to date.'}catch(e){ui.msg.hk='That is not the text from the Gym Log Shortcut (it should start with “gymlog-health 1”).'}render()},
  reset:async()=>{if(!ui.resetArm){ui.resetArm=true;render();return}ui.resetArm=false;const keys=allKeys();S={settings:DEF(),workouts:{},days:{},active:null};saveLocal();rest.end=0;if(DB)for(const k of keys){try{await DB.collection('data/users/'+UID).doc(k).delete()}catch(e){}}ui.msg.bk='All data erased.';render()},
  'rest-minus':()=>{rest.end-=15000;if(rest.end<Date.now())rest.end=Date.now();tickTimers()},
  'rest-plus':()=>{rest.end=Math.max(rest.end,Date.now())+15000;rest.total+=15;rest.fired=false;tickTimers()},
@@ -1336,16 +1450,23 @@ async function initFirebase(){setSync('local');
   const app=A.initializeApp(FB_CONFIG),auth=Au.getAuth(app);
   let fs;try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fs=F.getFirestore(app)}
   FB={A,Au,F,app,auth,fs,email:'',unsub:null};
-  Au.onAuthStateChanged(auth,user=>{if(FB.unsub){FB.unsub();FB.unsub=null}
+  Au.onAuthStateChanged(auth,user=>{if(FB.unsub){FB.unsub();FB.unsub=null}if(FB.unsubIn){FB.unsubIn();FB.unsubIn=null}
    if(!user){DB=null;UID=null;FB.email='';setSync('local');if(ui.tab==='me')render();return}
    FB.email=user.email||'';UID=user.uid;const col=F.collection(fs,'users',user.uid,'data');
    DB={collection:()=>({doc:k=>({set:o=>F.setDoc(F.doc(col,k),o),delete:()=>F.deleteDoc(F.doc(col,k))})})};
    setSync('loading');const tm=setTimeout(()=>{if(syncSt==='loading')setSync('slow')},10000);let first=true;
    FB.unsub=F.onSnapshot(col,snap=>{clearTimeout(tm);
-    if(first){first=false;firstSync(snap.docs.map(d=>[d.id,d.data()]));return}
+    if(first){first=false;firstSync(snap.docs.map(d=>[d.id,d.data()]));listenInbox(user.uid);return}
     let ch=false;snap.docChanges().forEach(c=>{if(c.type!=='removed'&&!c.doc.metadata.hasPendingWrites)ch=mergeDoc(c.doc.id,c.doc.data())||ch});
     if(ch){saveLocal();softRender()}},()=>setSync('err'))})}
  catch(e){console.warn('Firebase unavailable',e);setSync('local')}}
+/* iPhone Shortcut drop box users/<uid>/inbox/<key>: import each payload, then delete it. Started only after the first full
+   sync so imports never land on a stale copy of a day (days merge last-writer-wins). */
+function listenInbox(uid){const {F,fs}=FB;if(FB.unsubIn)FB.unsubIn();
+ FB.unsubIn=F.onSnapshot(F.collection(fs,'users',uid,'inbox'),snap=>snap.docChanges().forEach(c=>{if(c.type==='removed')return;const p=(c.doc.data()||{}).p;
+  if(typeof p==='string'&&p){try{const n=hkImport(p,'shortcut');toast(n?`iPhone health data: ${n} day${n>1?'s':''} updated`:'iPhone health data received');}
+   catch(e){S.settings.hk={...(S.settings.hk||{}),at:Date.now(),err:String(e&&e.message||e).slice(0,120)};touchSet()}softRender()}
+  F.deleteDoc(c.doc.ref).catch(()=>{})}),()=>{})}
 /* sign-in sheet (self-hosted mode). The viewer types their own email/password; nothing is stored by the app. */
 function authSheet(msg=''){return `<div class="row"><h2 style="margin:0">Sign in to sync</h2><button class="sm ghost sp" data-act="close">Close</button></div>
  <p class="small mute">Sign in with the same account on your phone and PC. Your data stays private to you; the app keeps working offline either way.</p>
