@@ -1081,7 +1081,8 @@ function numSheet(d){const o=S.days[d]||{},r=dayRec(d),f=(k,l,ph,mode='numeric')
 function mergeImport(band,health){const changed=new Set(),ok=k=>/^\d{4}-\d{2}-\d{2}$/.test(k);
  const fill=(d,k,val,src)=>{if(val==null||val==='')return false;if(d[k]!=null&&!['band','health'].includes(d[k+'Src']))return false;if(d[k]===val&&d[k+'Src']===src)return false;d[k]=val;d[k+'Src']=src;return true};
  for(const [date,raw] of Object.entries(band||{})){if(!ok(date)||!raw)continue;const {actRaw,...v}=raw,d=dayObj(date);let ch=JSON.stringify(d.band)!==JSON.stringify(v);d.band=v;
-  if(!(health&&health[date]&&health[date].steps!=null)&&!(d.health&&d.health.steps!=null))ch=fill(d,'steps',v.steps,'band')||ch;
+  if(!v.steps&&d.steps===0&&d.stepsSrc==='band'){delete d.steps;delete d.stepsSrc;ch=true}/* 0 steps = band not worn */
+  if(!(health&&health[date]&&health[date].steps!=null)&&!(d.health&&d.health.steps!=null))ch=fill(d,'steps',v.steps||null,'band')||ch;
   ch=fill(d,'sleep',v.sleep&&v.sleep.min?r1(v.sleep.min/60):null,'band')||ch;if(ch)changed.add(date)}
  for(const [date,h] of Object.entries(health||{})){if(!ok(date)||!h)continue;const d=dayObj(date),nh={...(d.health||{}),...h};let ch=JSON.stringify(d.health)!==JSON.stringify(nh);d.health=nh;
   ch=fill(d,'steps',nh.steps!=null?Math.round(nh.steps):null,'health')||ch;
@@ -1108,10 +1109,15 @@ function hkParse(txt){txt=String(txt||'').replace(/\r/g,'');if(!/gymlog-health/.
  const pts=(k,norm=v=>v)=>zip(k,['d','v']).map(([d,v])=>{const t=hkDate(d),n=hkNum(v);if(!t||n==null){stats.bad++;return null}return [t,norm(n)]}).filter(Boolean);
  const days={},D=k=>days[k]||(days[k]={}),byDay=p=>{const o={};p.forEach(([t,v])=>(o[ds(t)]=o[ds(t)]||[]).push(v));return o},mean=a=>sum(a,x=>x)/a.length;
  const P={steps:pts('steps'),hrv:pts('hrv',v=>v<1?v*1000:v),rhr:pts('rhr'),hr:pts('hr'),spo2:pts('spo2',v=>v<=1.5?v*100:v),temp:pts('temp',v=>v>50?(v-32)*5/9:v),bps:pts('bps'),bpd:pts('bpd')};
+ /* each metric's oldest day may be cut off by its own date window (heart rate covers fewer days than steps): fill-only there */
+ const fillOnly={},first=(p,f)=>{if(p.length){const k=ds(new Date(Math.min(...p.map(x=>+x[0]))));(fillOnly[k]=fillOnly[k]||[]).push(...f)}};
+ [[P.steps,['steps']],[P.hrv,['hrv']],[P.rhr,['restingHr']],[P.hr,['hrMin']],[P.spo2,['spo2']],[P.temp,['temp']],[P.bps,['bp']]].forEach(([p,f])=>first(p,f));
+ /* Shortcut "Group By Hour" sends hourly averages: fine for sleeping HR, but their minimum is not the day's lowest HR */
+ const hrHourly=P.hr.length>0&&P.hr.every(([t])=>t.getMinutes()===0&&t.getSeconds()===0)&&new Set(P.hr.map(([t])=>+t)).size===P.hr.length,HR0=P.hr.length?Math.min(...P.hr.map(x=>+x[0])):0;
  for(const [k,a] of Object.entries(byDay(P.steps)))D(k).steps=Math.round(sum(a,x=>x));
  for(const [k,a] of Object.entries(byDay(P.hrv)))D(k).hrv=r1(mean(a));
  for(const [k,a] of Object.entries(byDay(P.rhr)))D(k).restingHr=Math.round(mean(a));
- for(const [k,a] of Object.entries(byDay(P.hr)))D(k).hrMin=Math.round(Math.min(...a));
+ if(!hrHourly)for(const [k,a] of Object.entries(byDay(P.hr)))D(k).hrMin=Math.round(Math.min(...a));
  for(const [k,a] of Object.entries(byDay(P.spo2)))D(k).spo2=r1(mean(a));
  for(const [k,a] of Object.entries(byDay(P.temp)))D(k).temp=Math.round(mean(a)*100)/100;
  const bs=byDay(P.bps),bd=byDay(P.bpd);for(const k in bs)if(bd[k])D(k).bp=[Math.round(mean(bs[k])),Math.round(mean(bd[k]))];
@@ -1126,23 +1132,25 @@ function hkParse(txt){txt=String(txt||'').replace(/\r/g,'');if(!/gymlog-health/.
   const r=D(k),a0=new Date(t0*6e4),a1=new Date(t1*6e4),inW=p=>p.filter(([t])=>t>=a0&&t<=a1).map(x=>x[1]);nN++;
   r.sleepMin=c.deep+c.light+c.rem+c.asleep;r.sleepStart=hhmm(a0);r.sleepEnd=hhmm(a1);
   if(c.deep+c.light+c.rem)r.sleepStages={deep:c.deep,light:c.light,rem:c.rem,awake:c.awake};
-  const sh=inW(P.hr),so=inW(P.spo2);if(sh.length)r.sleepHr=Math.round(mean(sh));if(so.length)r.sleepSpo2=r1(mean(so))}
+  const sh=hrHourly?P.hr.filter(([t])=>t>=a0&&+t+36e5<=+a1).map(x=>x[1]):inW(P.hr),so=inW(P.spo2);
+  if(sh.length&&HR0<=+a0)r.sleepHr=Math.round(mean(sh));if(so.length)r.sleepSpo2=r1(mean(so))}
  let nW=0;for(const [s,e,v] of zip('wk',['s','e','v'])){const a=hkDate(s),b=hkDate(e);if(!a||!b){stats.bad++;continue}const min=Math.round((b-a)/6e4);if(min<2)continue;
   const r=D(ds(a));(r.workouts=r.workouts||[]).push({type:String(v).slice(0,40),min});nW++}
  for(const r of Object.values(days))if(r.workouts)r.workoutMin=sum(r.workouts.filter(w=>!/walk/i.test(w.type)),w=>w.min);
- Object.assign(stats,{steps:Object.keys(byDay(P.steps)).length,sleep:nN,hrv:P.hrv.length,rhr:P.rhr.length,hr:P.hr.length,spo2:P.spo2.length,temp:P.temp.length,bp:P.bps.length,wk:nW});
- return {days,stats}}
+ Object.assign(stats,{hrHourly,steps:Object.keys(byDay(P.steps)).length,sleep:nN,hrv:P.hrv.length,rhr:P.rhr.length,hr:P.hr.length,spo2:P.spo2.length,temp:P.temp.length,bp:P.bps.length,wk:nW});
+ return {days,stats,fillOnly}}
 /* the oldest day in a payload may be cut off by the Shortcut's date window: only fill gaps there. Night sleep and past days' steps
    only grow as data arrives, so a smaller value means a cut-off window and the stored one is kept. */
 const SLEEP_K=['sleepMin','sleepStart','sleepEnd','sleepStages','sleepHr','sleepSpo2'];
-function hkMerge(days){const first=Object.keys(days).sort()[0],t=today(),out={};
+function hkMerge(days,fillOnly={}){const first=Object.keys(days).sort()[0],t=today(),out={};
  for(const [k,h] of Object.entries(days)){const old=(S.days[k]&&S.days[k].health)||{},n={...h};
   if(k===first)for(const f in n)if(old[f]!=null)delete n[f];
+  (fillOnly[k]||[]).forEach(f=>{if(old[f]!=null)delete n[f]});
   if(old.sleepMin&&n.sleepMin!=null&&n.sleepMin<old.sleepMin)SLEEP_K.forEach(f=>delete n[f]);
   if(k<t&&old.steps!=null&&n.steps!=null&&n.steps<old.steps)delete n.steps;
   if(Object.keys(n).length)out[k]=n}
  return out}
-function hkImport(txt,via){const {days,stats}=hkParse(txt),ch=mergeImport({},hkMerge(days));
+function hkImport(txt,via){const {days,stats,fillOnly}=hkParse(txt),ch=mergeImport({},hkMerge(days,fillOnly));
  S.settings.hk={...(S.settings.hk||{}),at:Date.now(),via,stats,err:''};touchSet();return ch.size}
 const hkURL=()=>{const k=(S.settings.hk||{}).key;return k&&UID?`https://firestore.googleapis.com/v1/projects/${FB_CONFIG.projectId}/databases/(default)/documents/users/${UID}/inbox/${k}`:''};
 const HK_RULES=`rules_version = '2';
@@ -1169,7 +1177,7 @@ function hkCard(){const h=S.settings.hk||{},st=hkStatus(),fb=MODE==='firebase';
  const setup=fb&&UID&&h.key?`<details${ui.hkOpen||!h.at?' open':''}><summary class="small"><b>iPhone Shortcut setup</b> (once, about 10 minutes)</summary><ol class="small hk">
   <li><b>Band → Apple Health.</b> iPhone Settings → Health → Data Access &amp; Devices → JC VitalPro → Turn On All. Then check Health → Browse → Sleep and Heart show band data.</li>
   <li><b>Firebase, once, on the PC.</b> console.firebase.google.com → project ${esc(FB_CONFIG.projectId)} → Firestore → Rules → replace everything with these rules → Publish. ${copy('rules','Copy rules')}</li>
-  <li><b>Shortcuts app → +</b>, name it “Gym Log sync”. Add <b>Find Health Samples</b> once per type, each with “Start Date is in the last 7 days”: Steps (turn on <b>Group By Day</b>), Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Heart Rate, Blood Oxygen, Workouts. Optional: Body Temperature, Blood Pressure.</li>
+  <li><b>Shortcuts app → +</b>, name it “Gym Log sync”. Add <b>Find Health Samples</b> once per type: <b>Steps</b>, last 7 days, <b>Group By Day</b>; <b>Sleep Analysis</b>, last 3 days; <b>Heart Rate</b>, last 2 days, <b>Group By Hour</b> (raw heart rate is thousands of readings and makes the upload time out). Add other types (HRV, Blood Oxygen, Workouts…) only if your band writes them to Health.</li>
   <li><b>Text</b> action: paste this template ${copy('tpl','Copy template')}. Replace each <code>[ … ]</code> line with that action's variable: Select Variable → tap the matching Find action → tap the inserted variable → pick the property named in the brackets. On every date, set <b>Date Format → ISO 8601</b>. Delete the sections for types you skipped.</li>
   <li><b>Get Contents of URL</b>: URL ${copy('url','Copy link')} · Method <b>PATCH</b> · Request Body <b>JSON</b> → add <code>fields</code> (Dictionary) → inside it <code>p</code> (Dictionary) → inside it <code>stringValue</code> (Text) = the Text variable.</li>
   <li><b>Run it once</b> and allow Health access. Within seconds the line above says “Last phone sync today”.</li>
@@ -1178,7 +1186,7 @@ function hkCard(){const h=S.settings.hk||{},st=hkStatus(),fb=MODE==='firebase';
   :fb&&UID?`<button class="pri" data-act="hk-setup">Set up iPhone auto-sync</button>`
   :fb?`<p class="small">Sign in (top right) on this device first; the Shortcut sends to your account.</p>`:`<p class="small mute">Automatic sync works in the self-hosted app. Here: end the Shortcut with Copy to Clipboard, then tap Paste.</p>`;
  return `<section class="card">${head('Watch &amp; Apple Health data')}${st?`<p class="small"${h.err?' style="color:var(--red)"':''}>${esc(st)}</p>`:''}
- <p class="small mute">JC VitalPro writes your band's data to Apple Health; a Shortcut on your iPhone sends the last 7 days here every morning. Re-sending is safe: nothing is counted twice, and anything you typed yourself wins.</p>
+ <p class="small mute">JC VitalPro writes your band's data to Apple Health; a Shortcut on your iPhone sends the last few days here every morning. Re-sending is safe: nothing is counted twice, and anything you typed yourself wins.</p>
  ${setup}<p class="okmsg">${esc(ui.msg.hk||'')}</p>
  <details style="margin-top:8px"><summary class="small">Paste from the Shortcut instead</summary><p class="tiny mute">If the Shortcut ends with Copy to Clipboard, tap Paste. If the clipboard is blocked, paste into the box first.</p>
   <textarea id="hk-txt" rows="3" placeholder="gymlog-health 1 …"></textarea><button class="sm" data-act="hk-paste" style="margin-top:6px">Paste</button></details>
