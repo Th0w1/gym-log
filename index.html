@@ -333,7 +333,7 @@ const mmss=s=>Math.floor(s/60)+':'+pad(s%60);
 
 const EX={
  inc_bench:{n:'Incline barbell bench press',m:'Chest',t:'c',inc:2.5,cue:'Bench at 30–45°. Pull shoulder blades back and down, chest up. Lower slowly to the upper chest, then press. Main strength move: hits upper chest, front delts and triceps.'},
- machine_press:{n:'Machine chest press',m:'Chest',t:'c',inc:2.5,cue:'Handles at mid-chest height. The machine removes balancing, so all the tension stays on the chest. Chest responds best to 5–8 hard reps.'},
+ machine_press:{n:'Machine chest press',m:'Chest',t:'c',inc:2.5,cue:'Handles at mid-chest height. The machine removes balancing, so all the tension stays on the chest. Control the way back and feel the stretch.'},
  oh_tri:{n:'Overhead cable triceps extension',m:'Triceps',t:'i',inc:2.5,cue:'Targets the long head. Go light — heavy weight strains the elbow. Let the weight travel fully behind your head for a deep stretch. Overhead work grew the triceps more than pushdowns (Maeo 2022).'},
  lat_raise:{n:'Dumbbell lateral raise',m:'Side delts',t:'i',inc:1,cue:'Thumbless grip for a better feel in the side delts. Raise to shoulder height, lower slowly. High set counts are fine: side delts recover fast. Wider shoulders make the waist look smaller.'},
  pushdown:{n:'Triceps pushdown (straight bar)',m:'Triceps',t:'i',inc:2.5,cue:'Elbows pinned to your sides, squeeze hard at the bottom, control the way up. Done after laterals so triceps get a short recovery.'},
@@ -350,6 +350,7 @@ const EX={
  hammer:{n:'Hammer curl',m:'Biceps',t:'i',inc:1,cue:'Neutral grip. Builds brachialis and forearms so the arm looks thicker.'},
  squat:{n:'Back squat',m:'Quads',t:'c',inc:2.5,cue:'Brace your core, sit down between your heels to a depth you control, drive up. Use hack squat or leg press while learning.'},
  hack_squat:{n:'Hack squat',m:'Quads',t:'c',inc:5,cue:'Beginner-friendly squat. Feet mid-platform, full controlled depth.'},
+ db_rdl:{n:'Dumbbell Romanian deadlift',m:'Hamstrings',t:'c',inc:2,cue:'Dumbbells close to your thighs, soft knees, push the hips straight back with a flat back. Stop at mid-shin or when you feel a strong hamstring stretch. Keep it light until the hinge feels natural.'},
  rdl:{n:'Romanian deadlift',m:'Hamstrings',t:'c',inc:2.5,cue:'Soft knees, push hips back, bar close to the legs. Stop when you feel a strong hamstring stretch.'},
  leg_press:{n:'Leg press',m:'Quads',t:'c',inc:5,cue:'Full range without the lower back lifting off the pad. Don’t slam the knees locked.'},
  leg_curl:{n:'Leg curl',m:'Hamstrings',t:'i',inc:2.5,cue:'Lying or seated. Slow lowering, squeeze at the top.'},
@@ -365,21 +366,22 @@ const EX={
  cable_lat:{n:'Cable lateral raise',m:'Side delts',t:'i',inc:1.25,cue:'Stand side-on to a low cable, handle in the far hand, start with the hand in front of the opposite hip. Raise out to shoulder height, lower slowly. Unlike dumbbells, the cable keeps tension at the bottom where the delt is stretched. One arm at a time: log reps per arm.'}
 };
 /* plate colours: red 25 kg, blue 20 kg, yellow 15 kg, green 10 kg. ink = text colour on that plate */
-const DAYS={upA:{n:'Upper A',c:'var(--red)',sub:'Upper chest · back · shoulders · arms'},loA:{n:'Lower A',c:'var(--yellow)',ink:'#111',sub:'Squat · hamstrings · calves · abs'},upB:{n:'Upper B',c:'var(--blue)',sub:'Back width · shoulders · chest · arms'},loB:{n:'Lower B',c:'var(--green)',sub:'Legs (light) · abs'},
+const DAYS={upA:{n:'Upper A',c:'var(--red)',sub:'Upper chest · back · shoulders · arms'},loA:{n:'Lower A',c:'var(--yellow)',ink:'#111',sub:'Leg press · hamstrings · calves · abs'},upB:{n:'Upper B',c:'var(--blue)',sub:'Chest · back · shoulders · arms'},loB:{n:'Lower B',c:'var(--green)',sub:'Legs (light) · abs'},
  push:{n:'Push',c:'var(--red)',sub:'Chest · shoulders · triceps'},pull:{n:'Pull',c:'var(--blue)',sub:'Back · rear delts · biceps'},legs:{n:'Legs',c:'var(--yellow)',ink:'#111',sub:'Quads · hamstrings · glutes · calves'},rest:{n:'Rest',c:'var(--mute)',sub:'Badminton + walk, stretch, recover'},custom:{n:'Custom',c:'var(--green)',sub:'Your own session'}};
 /* default coach-report context (athlete goals/lifestyle); editable in Me > About you, blanked in the public build */
 const ATHLETE=``;
-const PROG_V=6;
+const PROG_V=7;
+/* calorie target as text: a range when a minimum is set (kcal = upper end, used by the meters) */
+const kcalTxt=P=>P.kcalMin>0&&P.kcalMin<P.kcal?`${nf(P.kcalMin)}–${nf(P.kcal)}`:nf(P.kcal);
 const PD=()=>Object.keys(S.settings.programs);   /* training day types in the current plan */
-/* v2 program (Nov 2026): 4-day Upper/Lower for a lean, V-taper look while badminton covers conditioning.
-   Priorities: side delts + upper chest + lats (frame), direct arm and ab work, moderate leg volume.
-   v3 (24 Nov 2026, evidence review): seated leg curl (Maeo 2021), cable lateral raise on Upper B (tension at the stretch),
-   arm/leg-curl rest 90 s and lateral raises 75 s (rest > 60 s helps growth, Singer 2024). */
+/* v7 program: 4-day Upper/Lower for fat loss. Keeping muscle is the aim, gaining it a by-product:
+   61 sets a week, beginner-friendly machines and dumbbells, moderate legs because of badminton.
+   An exercise used on two days keeps ONE rep range: suggest() progresses from the last time it was done on any day. */
 const PROGRAMS=()=>({
- upA:[{x:'inc_bench',s:4,lo:6,hi:8,rest:150},{x:'pulldown',s:3,lo:8,hi:10,rest:120},{x:'machine_press',s:3,lo:6,hi:10,rest:120},{x:'cable_row',s:3,lo:8,hi:12,rest:90},{x:'lat_raise',s:5,lo:12,hi:20,rest:75},{x:'oh_tri',s:3,lo:10,hi:15,rest:90},{x:'bb_curl',s:3,lo:8,hi:12,rest:90}],
- loA:[{x:'squat',s:3,lo:6,hi:8,rest:180},{x:'rdl',s:3,lo:8,hi:10,rest:150},{x:'seated_curl',s:2,lo:10,hi:15,rest:90},{x:'calf',s:3,lo:10,hi:15,rest:60},{x:'knee_raise',s:3,lo:10,hi:15,rest:60},{x:'plank',s:2,lo:30,hi:60,rest:45}],
- upB:[{x:'pullup',s:3,lo:6,hi:10,rest:150},{x:'incline_db',s:3,lo:8,hi:12,rest:120},{x:'cs_row',s:3,lo:8,hi:12,rest:90},{x:'db_ohp',s:3,lo:8,hi:10,rest:90},{x:'cable_lat',s:4,lo:12,hi:20,rest:75},{x:'rear_delt_cable',s:3,lo:12,hi:20,rest:45},{x:'pushdown',s:3,lo:10,hi:15,rest:90},{x:'inc_curl',s:3,lo:10,hi:15,rest:90}],
- loB:[{x:'leg_press',s:3,lo:10,hi:12,rest:120},{x:'seated_curl',s:3,lo:10,hi:15,rest:90},{x:'lunge',s:2,lo:10,hi:12,rest:90},{x:'calf',s:3,lo:12,hi:15,rest:60},{x:'cable_crunch',s:3,lo:10,hi:15,rest:60},{x:'face_pull',s:3,lo:15,hi:20,rest:45}]});
+ upA:[{x:'incline_db',s:3,lo:8,hi:12,rest:120},{x:'pulldown',s:3,lo:8,hi:12,rest:120},{x:'machine_press',s:2,lo:8,hi:12,rest:120},{x:'cable_row',s:2,lo:8,hi:12,rest:90},{x:'lat_raise',s:3,lo:12,hi:20,rest:75},{x:'oh_tri',s:2,lo:10,hi:15,rest:90},{x:'bb_curl',s:2,lo:10,hi:15,rest:90}],
+ loA:[{x:'leg_press',s:3,lo:8,hi:12,rest:120},{x:'db_rdl',s:3,lo:8,hi:12,rest:120},{x:'seated_curl',s:2,lo:10,hi:15,rest:90},{x:'calf',s:2,lo:10,hi:15,rest:60},{x:'cable_crunch',s:3,lo:10,hi:15,rest:60}],
+ upB:[{x:'machine_press',s:3,lo:8,hi:12,rest:120},{x:'cs_row',s:3,lo:8,hi:12,rest:90},{x:'db_ohp',s:2,lo:8,hi:12,rest:120},{x:'pulldown',s:2,lo:8,hi:12,rest:120},{x:'lat_raise',s:3,lo:12,hi:20,rest:75},{x:'pushdown',s:2,lo:10,hi:15,rest:90},{x:'inc_curl',s:2,lo:10,hi:15,rest:90}],
+ loB:[{x:'leg_press',s:3,lo:8,hi:12,rest:120},{x:'seated_curl',s:3,lo:10,hi:15,rest:90},{x:'calf',s:2,lo:10,hi:15,rest:60},{x:'knee_raise',s:3,lo:8,hi:15,rest:60},{x:'face_pull',s:3,lo:12,hi:20,rest:60}]});
 /* Amul values from amul.com product pages (Nov 2026): protein lassi 15 g / 107 kcal per 200 ml; protein buttermilk 15 g / ~108 kcal per 200 ml;
    High Protein Paneer 12.5 g / 85 kcal per 50 g (1 cube ≈ 4 g ≈ 1 g protein); Fortune soya mini chunks 52.9 g / 316 kcal per 100 g dry (Blinkit label);
    OWN plant protein 24 g per 36 g scoop (kcal not shown on the site: 140 is an estimate, check the pouch).
@@ -436,7 +438,10 @@ function migrate(){const st=S.settings,v=st.progV||1;if(v>=PROG_V)return false;
    for(const e of list){if(e.x==='leg_curl')e.x='seated_curl';
     if(day==='upB'&&e.x==='lat_raise'&&!swapped&&!list.some(o=>o.x==='cable_lat')){e.x='cable_lat';swapped=true}
     if(T[e.x]&&(e.rest||0)<T[e.x])e.rest=T[e.x]}}}
-  st.progV=PROG_V;st.u=Date.now();saveLocal();return true}
+  /* v7: the new plan replaces the old program (kept in prevPrograms); the schedule stays. Conditional, so other accounts keep their own program */
+  if(v<7&&st.profile&&st.profile.start>85){const p=st.profile;st.prevPrograms=st.programs;st.programs=PROGRAMS();if(p.kcal>=1800&&p.kcal<=2400)p.kcal=2000;p.kcalMin??=1900;p.rate??=1}
+  /* u+1, not now: newer settings from another device still win the first sync and are then migrated there */
+  st.progV=PROG_V;st.u=(st.u||0)+1;saveLocal();return true}
  const oldDefaults=new Set(['OWN plant protein, 1 scoop','3 whole eggs','Greek yogurt / hung curd 200 g','Paneer 100 g','Chicken breast 150 g cooked','Soy chunks 50 g dry','Dal, 1 bowl cooked','Tofu 150 g','Milk 250 ml','Roti, 1','Rice, 1 cup cooked']);
  const fresh=PRESETS(),names=new Set(fresh.map(p=>p.n));
  st.presets=fresh.concat((st.presets||[]).filter(p=>!oldDefaults.has(p.n)&&!names.has(p.n)));
@@ -466,7 +471,7 @@ const work=sets=>(sets||[]).filter(s=>!s.wu);
 function lastPerf(x){for(const w of W()){const e=(w.ex||[]).find(e=>e.x===x&&work(e.sets).length);if(e)return {date:w.date,sets:work(e.sets)}}return null}
 function lastMemo(x){for(const w of W()){const e=(w.ex||[]).find(e=>e.x===x);if(e&&e.memo)return {date:w.date,memo:e.memo}}return null}
 function suggest(t){const info=exInfo(t.x),last=lastPerf(t.x);
- if(!last)return {w:null,last:null,note:`First time: pick a weight you could lift about ${t.hi+2} times, then stop 2–3 reps short of failure.`};
+ if(!last)return {w:null,last:null,note:`First time: pick a weight you could lift about ${t.hi+2} times, then stop about 3 reps short of failure.`};
  const top=Math.max(...last.sets.map(s=>+s.w||0));
  const allTop=last.sets.every(s=>(+s.w||0)===top),allHit=last.sets.every(s=>(+s.r||0)>=t.hi);
  const ls=last.sets.map(s=>(top>0?s.w+'×':'')+s.r).join(', ');
@@ -735,7 +740,7 @@ function vTrain(){if(S.active)return vSession();
   ${next.i===0&&(c.lv==='warn'||c.lv==='bad')?`<p class="note"><b>${esc(c.title)}.</b> ${esc(c.why)}</p>`:''}
   <ol class="exlist">${list.map(e=>`<li><button class="exn" data-act="ex-info" data-x="${esc(e.x)}">${esc(exInfo(e.x).n)}</button> <span class="mute">${e.s}×${e.lo}–${e.hi}</span></li>`).join('')}</ol>
   <button class="pri wide" style="--c:${D.c};color:${D.ink||'#fff'}" data-act="start" data-d="${next.pl}">Start ${esc(D.n)}</button>
-  <p class="tiny mute" style="margin-top:8px">${isRamp()?'Ramp-up (first 2 weeks): max 3 sets per exercise, stop 2–3 reps before failure, learn the form.':'Stop big lifts 1–2 reps before failure; take the last set of raises, curls and extensions to 0–1 reps left.'}</p></section>`}
+  <p class="tiny mute" style="margin-top:8px">${isRamp()?'Ramp-up (first 2 weeks): 2 sets per exercise, stop about 3 reps before failure, learn the form.':'Stop every set 1–2 reps before failure. Bad day? Do the first 3 exercises and go: it counts.'}</p></section>`}
  const others=PD().filter(d=>!next||d!==next.pl);
  const oth=`<section class="card">${head('Other sessions')}<div class="starts">${others.map(d=>`<button style="--dc:${DAYS[d].c}" data-act="start" data-d="${d}"><span>${DAYS[d].n}</span><small>${DAYS[d].sub}</small></button>`).join('')}<button style="--dc:var(--mute)" data-act="start" data-d="custom"><span>Empty</span><small>Build it as you go</small></button></div></section>`;
  const L7=lastN(7);
@@ -750,7 +755,7 @@ const platesForm=()=>`<div class="g2" style="margin-top:8px"><label>Target weigh
 /* weekly schedule + programs (the plan); moved here from Me so everything about training lives in Train */
 function planCard(){const st=S.settings,order=[1,2,3,4,5,6,0];
  return `<section class="card"><details><summary><h3>Your plan: schedule &amp; programs</h3></summary>
- <p class="small mute" style="margin-top:8px">4 lifting days (Upper/Lower), about 60 min each, plus 1 h badminton and 8k steps every day. Progression: when every set hits the top of the rep range, add weight next time.</p>
+ <p class="small mute" style="margin-top:8px">4 lifting days (Upper/Lower), about 35–50 min each, plus badminton and 8k steps. Progression: when every set hits the top of the rep range, add weight next time.</p>
  <div class="sched">${order.map(i=>`<label style="text-align:center">${DOW[i]}<select id="sch-${i}" data-sch="${i}">${[...PD(),'rest'].map(d=>`<option value="${d}" ${st.schedule[i]===d?'selected':''}>${DAYS[d].n}</option>`).join('')}</select></label>`).join('')}</div>
  ${PD().map(d=>`<details style="border-top:1px solid var(--line);padding-top:8px;margin-top:10px"><summary><span style="color:${DAYS[d].c};font-family:var(--fd);font-size:22px">${DAYS[d].n}</span></summary>
  ${(st.programs[d]||[]).map((e,i)=>`<div class="pe"><button class="pn exn" data-act="ex-info" data-x="${esc(e.x)}">${esc(exInfo(e.x).n)}</button><label>Sets<input id="pg-${d}-${i}-s" type="number" inputmode="numeric" data-pg="${d}|${i}|s" value="${e.s}"></label><label>Min<input id="pg-${d}-${i}-lo" type="number" inputmode="numeric" data-pg="${d}|${i}|lo" value="${e.lo}"></label><label>Max<input id="pg-${d}-${i}-hi" type="number" inputmode="numeric" data-pg="${d}|${i}|hi" value="${e.hi}"></label><label>Rest s<input id="pg-${d}-${i}-rest" type="number" inputmode="numeric" data-pg="${d}|${i}|rest" value="${e.rest}"></label><button class="ghost" data-act="pg-up" data-d="${d}" data-i="${i}" aria-label="Move up">↑</button><button class="ghost" data-act="pg-del" data-d="${d}" data-i="${i}" aria-label="Remove">✕</button></div>`).join('')}
@@ -762,7 +767,7 @@ function volCard(){const ws=weekSets(),groups=['Chest','Back','Shoulders','Side 
  const max=Math.max(20,...all.map(m=>Math.max(ws[m]||0,planned[m]||0)));
  return `<section class="card">${head('Sets this week','<span class="small mute">Mon–Sun · working sets</span>')}
  <div class="vol">${all.map(m=>{const v=ws[m]||0,p=planned[m]||0,st=v>=10?'ok':v>0?'mid':'';return `<div class="vr"><span class="vn">${esc(m)}</span><div class="vb" style="--z1:${100*10/max}%;--z2:${100*20/max}%"><i class="${st}" style="width:${100*v/max}%"></i>${p?`<em style="left:${100*Math.min(p,max)/max}%" title="Planned ${p}"></em>`:''}</div><span class="vv num">${v}<span class="mute">/${p}</span></span></div>`}).join('')}</div>
- <p class="tiny mute">Bar = sets done, tick = sets your plan schedules, shaded band = 10–20 sets a week (the usual range for growth).${isRamp()?' During ramp-up, being under the band is expected.':''}</p></section>`}
+ <p class="tiny mute">Bar = sets done, tick = sets your plan schedules, shaded band = 10–20 sets a week (the usual range for growth).${isRamp()?' During ramp-up, being under the band is expected.':' The default plan sits below the band on purpose: it is set for fat loss and keeping muscle.'}</p></section>`}
 
 function vSession(){const A=S.active,D=DAYS[A.day]||DAYS.custom,c=todayCall();
  const tot=sum(A.ex,e=>work(e.sets).length),dn=sum(A.ex,e=>work(e.sets).filter(s=>s.done).length);
@@ -771,7 +776,7 @@ function vSession(){const A=S.active,D=DAYS[A.day]||DAYS.custom,c=todayCall();
  ${!A.editing&&A.date===today()&&(c.lv==='warn'||c.lv==='bad')?`<p class="note"><b>Low recovery today (${Math.min(c.r.sc??100,c.m.sc??100)}).</b> Keep last session’s weights, do one set fewer per exercise and stop 2–3 reps before failure.</p>`:''}
  <div class="sprog"><div class="bar" style="--mc:${D.c}"><i style="width:${tot?100*dn/tot:0}%"></i></div><span class="small"><b class="num">${dn}</b>/${tot} sets</span></div>
  <div class="row small" style="margin-top:8px"><span class="mute">Logged for</span><input id="sess-date" class="dsm" type="date" data-ui="sessDate" value="${esc(A.date)}" max="${today()}" aria-label="Workout date"></div>
- <p class="tiny mute">Tap ✓ when a set is done; rest starts automatically. Tap a set number to mark a warm-up (W): warm-ups don't count toward progression or PRs.</p>${A.ramp?'<p class="note">Ramp-up phase: fewer sets, stop 2–3 reps short of failure.</p>':''}</section>
+ <p class="tiny mute">Tap ✓ when a set is done; rest starts automatically. Tap a set number to mark a warm-up (W): warm-ups don't count toward progression or PRs.</p>${A.ramp?'<p class="note">Ramp-up phase: 2 sets each, stop about 3 reps short of failure.</p>':''}</section>
  ${A.ex.map((e,i)=>{const info=exInfo(e.x);let k=0;const allDone=e.sets.length&&e.sets.every(s=>s.done);return `<section class="card ex${allDone?' exdone':''}"><div class="row"><h3><button class="exn" data-act="ex-info" data-x="${esc(e.x)}">${esc(info.n)}</button></h3><span class="sp small mute">${e.lo}–${e.hi} reps · ${e.rest}s rest</span></div><p class="sug">${esc(e.note||'')}</p>${e.lastMemo?`<p class="memo">Your note ${esc(fmtS(e.lastMemo.date))}: ${esc(e.lastMemo.memo)}</p>`:''}${info.cue||ILLO[e.x]?`<details><summary class="small">How to do it</summary>${illo(e.x)}<p class="small mute">${esc(info.cue||'')}</p></details>`:''}
  <div class="set hd"><span>#</span><span style="text-align:center">Last</span><span style="text-align:center">kg</span><span style="text-align:center">Reps</span><span></span></div>
  ${e.sets.map((s,j)=>{if(!s.wu)k++;return `<div class="set ${s.done?'done':''} ${s.wu?'wuset':''}"><button class="sn num" data-act="wu" data-i="${i}" data-j="${j}" aria-label="Set ${j+1}: ${s.wu?'warm-up, tap for working set':'working set, tap to mark warm-up'}">${s.wu?'W':k}</button><span class="prev">${s.wu?'warm-up':esc(e.prev?.[k-1]||'—')}</span><input id="s-${i}-${j}-w" type="number" inputmode="decimal" step="any" data-sf="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="kg" aria-label="Set ${j+1} weight"><input id="s-${i}-${j}-r" type="number" inputmode="numeric" data-sf="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${e.lo}–${e.hi}" aria-label="Set ${j+1} reps"><button class="tick" data-act="tick" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done">✓</button></div>`}).join('')}
@@ -865,7 +870,7 @@ const PILLARS={weight:['Weight','var(--red)'],food:['Food','var(--yellow)'],trai
 function insights(){const P=S.settings.profile,out=[],L7=lastN(7),L30=lastN(30),tr=trend(),ramp=isRamp(),add=(lv,pl,t,d)=>out.push([lv,t,d,pl]);
  if(tr==null)add('info','weight','Weight trend not ready',`Weigh in each morning; the trend needs about a week of entries. ${series().length} weigh-in${series().length===1?'':'s'} so far.`);
  else{const wk=tr*7;
-  if(wk<=-0.5&&wk>=-1.1)add('good','weight',`Losing ${r1(-wk)} kg/week`,'Right in the 0.5–1 kg/week window that keeps muscle. Keep calories and protein where they are.');
+  if(wk<=-0.5&&wk>=-1.1)add('good','weight',`Losing ${r1(-wk)} kg/week`,(P.rate&&-wk<P.rate*.8?`Safe pace, a little under your ${r1(P.rate)} kg/week aim. Before cutting food, check logging, steps and badminton. `:'Right in the window that keeps muscle. ')+'Keep calories and protein where they are.');
   else if(wk<-1.1)add(ramp?'info':'warn','weight',`Losing ${r1(-wk)} kg/week`,ramp?'Fast early drops are mostly water and glycogen. Judge the rate from week 3 on.':'Faster than ~1 kg/week risks muscle loss and low energy for badminton. Add 150–200 kcal, mostly carbs around training.');
   else if(wk<0)add('warn','weight',`Losing only ${r1(-wk)} kg/week`,'Below the 0.5 kg/week target. If this holds for 2 weeks: trim 150–200 kcal or tighten logging (oil, snacks, drinks are the usual leaks).');
   else add('bad','weight',`Weight trending up ${r1(wk)} kg/week`,'Check logged calories against reality for 3–4 days; weigh oil and rice once to calibrate portions.')}
@@ -873,14 +878,14 @@ function insights(){const P=S.settings.profile,out=[],L7=lastN(7),L30=lastN(30),
  if(fl.length<4)add('info','food','Not enough complete food days',`${fl.length}/7 complete days this week.${ex} Log everything on at least 4–5 days and confirm “Finished logging” so protein and calorie advice is real.`);
  else{const ap=avgOf(fl,'protein'),hit=fl.filter(r=>r.protein>=P.protein-10).length,ak=avgOf(fl,'kcal');
   add(ap>=P.protein-5?'good':ap>=P.protein-20?'warn':'bad','food',`Protein ${Math.round(ap)} g/day`,`${hit}/${fl.length} complete days hit ${P.protein-10}+ g.${ex} ${ap<P.protein?'Easiest top-up: an extra lassi or 50 g soya chunks (+26 g). ':''}For keeping muscle in a deficit, ~1.6 g/kg of goal weight (~${Math.round(P.goal*1.6)} g) is the evidence-based target to build toward.`);
-  if(ak>P.kcal+150)add('warn','food',`Calories ${nf(ak)}/day`,`Above your ${nf(P.kcal)} target. The deficit shrinks fast with ghee, fried snacks and sweets.`);
-  else if(ak<P.kcal-400)add('warn','food',`Calories ${nf(ak)}/day`,'Well under target. Too big a deficit with daily badminton costs muscle and recovery; eat closer to target.');
+  if(ak>P.kcal+150)add('warn','food',`Calories ${nf(ak)}/day`,`Above your ${kcalTxt(P)} target. The deficit shrinks fast with ghee, fried snacks and sweets.`);
+  else if(ak<(P.kcalMin||P.kcal-150)-250)add('warn','food',`Calories ${nf(ak)}/day`,'Well under target. Too big a deficit with daily badminton costs muscle and recovery; eat closer to target.');
   else add('good','food',`Calories ${nf(ak)}/day`,'On target.')}
  const as=avgOf(L7,'steps');if(as!=null)add(as>=P.steps*0.95?'good':as>=P.steps*0.7?'warn':'bad','activity',`Steps ${nf(as)}/day`,as>=P.steps*0.95?`Hitting ${nf(P.steps)}.`:`${nf(P.steps-as)} short of ${nf(P.steps)} a day. A 15-min walk after lunch and dinner adds ~3,000.`);
  const bd=L7.filter(r=>(r.cardio||0)>=45).length;add(bd>=5?'good':bd>=3?'warn':'info','activity',`Badminton ${bd}/7 days`,bd>=5?'Great conditioning base; it also burns ~400–500 kcal an hour at your weight.':'Log minutes in Train (or let Apple Health fill them). Aim for 5–7 sessions a week.');
  const wr=weekRows(4),past=wr.slice(0,-1),pd=sum(past,w=>w.planned),dd=sum(past,w=>w.done);
  if(W().length&&pd>=3)add(dd/pd>=0.8?'good':'warn','train',`Training ${dd}/${pd} planned sessions (last 3 weeks)`,dd/pd>=0.8?'Consistent. Consistency beats perfect programming.':'Missed sessions add up. If 4 days is too many with badminton, tell the coach and drop to 3 full-body days.');
- else if(!W().length)add('info','train','No workouts logged yet','Start with Upper A. The first 2 weeks are ramp-up: 3 sets max, leave 2–3 reps in the tank.');
+ else if(!W().length)add('info','train','No workouts logged yet','Start with Upper A. The first 2 weeks are ramp-up: 2 sets each, leave about 3 reps in the tank.');
  /* tags from the last 3 days that explain recovery dips (so the coach doesn't blame training) */
  const ctx=[...new Set(lastN(3).flatMap(r=>r.tags))].filter(k=>['sick','alcohol','stress','badsleep','travel','eatout','salty'].includes(k)).map(k=>tagName(k).toLowerCase()),why=ctx.length?` You tagged ${ctx.join(', ')} in the last 3 days, which likely explains part of it.`:'';
  const sl=L7.filter(r=>r.sleepMin);if(sl.length>=3){const a=avgOf(sl,'sleepMin'),short=sl.filter(r=>r.sleepMin<360).length;
@@ -913,7 +918,7 @@ function pOverview(){const P=S.settings.profile,t=today(),g=goalProg(),tr=trend(
  const fl=L7.filter(r=>r.foodOk),ap=avgOf(fl,'protein'),as=avgOf(L7,'steps'),sl=avgOf(L7,'sleepMin'),h7=avgOf(L7,'hrv'),h30=avgOf(lastN(30),'hrv'),w0=wr[wr.length-1];
  const pt=(pl,big,sub,expl)=>{const lv=lvl(pl);return `<div class="pt" style="--lc:${LV[lv][1]}"><div class="pth"><span class="ptag" style="--pc:${PILLARS[pl][1]}">${PILLARS[pl][0]}</span><span class="pd" aria-label="${lv}">${LV[lv][0]}</span></div><span class="big">${big}</span><span class="small">${sub}</span><p class="tiny mute">${expl}</p></div>`};
  const cards=`<section class="card">${head('Last 7 days','<span class="small mute">details below</span>')}<div class="pts">
-  ${pt('weight',tr!=null?(tr<=0?'−':'+')+r1(Math.abs(tr*7))+'<span class="unit"> kg/wk</span>':'—',g.cur!=null?'7-day avg '+r1(g.cur)+' kg':'needs weigh-ins','Target −0.5 to −1 kg a week, from the 21-day trend, never one weigh-in.')}
+  ${pt('weight',tr!=null?(tr<=0?'−':'+')+r1(Math.abs(tr*7))+'<span class="unit"> kg/wk</span>':'—',g.cur!=null?'7-day avg '+r1(g.cur)+' kg':'needs weigh-ins',(P.rate?`Aim −${r1(P.rate)} kg a week (−0.5 to −1 is a good week)`:'Target −0.5 to −1 kg a week')+', from the 21-day trend, never one weigh-in.')}
   ${pt('food',ap!=null?Math.round(ap)+'<span class="unit"> g protein</span>':'—',`${fl.length}/7 complete days${fl.length?' · '+nf(avgOf(fl,'kcal'))+' kcal':''}`,'Protein protects muscle in a deficit. Only fully logged days count.')}
   ${pt('train',w0.done+'<span class="unit">/'+w0.planned+' sessions</span>',w0.sets+' hard sets this week','Showing up every planned day beats a perfect program.')}
   ${pt('activity',as!=null?kfmt(as)+'<span class="unit"> steps</span>':'—',`badminton ${L7.filter(r=>(r.cardio||0)>=45).length}/7 days`,`Steps and badminton do most of the daily calorie burn. Goal ${kfmt(P.steps)} + ${P.cardio} min.`)}
@@ -978,8 +983,8 @@ function coachReport(){const P=S.settings.profile,t=today(),cur=avg7(),tr=trend(
  '- Energy is self-rated 1–5 (1 drained, 5 great). Soreness: 0 none, 1 mild, 2 sore. Food items are tagged label (pack label) or est (typical estimate).','',
  '## Athlete',`- Male, ${P.age}, ${P.height} cm. Started ${P.startDate} at ${P.start} kg. Goal ${P.goal} kg waist target under ${Math.round(P.height/2)} cm.`,
  ...(P.about||ATHLETE).split('\n').filter(Boolean).map(l=>'- '+l.replace(/^- /,'')),
- `- Daily targets: ${P.kcal} kcal (2,100–2,300), protein ${P.protein} g, ${nf(P.steps)} steps, ${P.cardio} min badminton daily.`,
- `- Plan: 4-day Upper/Lower. Schedule (Sun→Sat): ${S.settings.schedule.map(d=>DAYS[d]?.n||d).join(', ')}. Double progression (add weight when all sets hit the top of the range); first 2 weeks ramp-up (≤3 sets, 2–3 reps in reserve), then compounds at 1–2 RIR and isolations to 0–1 RIR on the last set.`,
+ `- Daily targets: ${kcalTxt(P)} kcal${P.rate?` (aim ${r1(P.rate)} kg/week loss)`:''}, protein ${P.protein} g, ${nf(P.steps)} steps, ${P.cardio} min badminton daily.`,
+ `- Plan: 4-day Upper/Lower. Schedule (Sun→Sat): ${S.settings.schedule.map(d=>DAYS[d]?.n||d).join(', ')}. Double progression (add weight when all sets hit the top of the range); first 2 weeks ramp-up (2 sets, ~3 reps in reserve), then all sets at 1–2 RIR. Purpose: fat loss first and keep muscle; gaining it is a by-product.`,
  ...PD().map(d=>`  - ${DAYS[d]?.n||d}: ${(S.settings.programs[d]||[]).map(e=>`${exInfo(e.x).n} ${e.s}×${e.lo}–${e.hi}`).join('; ')}`),
  '',`## Data quality${dq.n?` (${dq.from} to ${dq.to})`:''}`,dq.n?`- Score ${dq.score}/100. ${dq.items.map(i=>`${i[0]} ${i[1]}/${i[2]}`).join('; ')}. Partial food days: ${dq.partial}. Calories from pack-label foods: ${dq.labelPct==null?'n/a':dq.labelPct+'%'}. Days with notes/tags: ${dq.notes}.`:'- Not enough days since the plan start.',
  '','## Current status',`- 7-day avg weight: ${cur?r1(cur)+' kg':'n/a'}; trend: ${tr!=null?r1(tr*7)+' kg/week':'n/a (needs ~1 week of weigh-ins)'}; lost since start: ${cur?r1(P.start-cur)+' kg':'n/a'}.`,
@@ -1020,7 +1025,7 @@ function vFuel(){const P=S.settings.profile,dt=ui.fuelDate,d=S.days[dt]||{},food
  const gate=food.length&&d.foodDone==null&&(!isT||late)?`<div class="gate"><b>Finished logging ${isT?'today':fmtS(dt)}?</b><p class="small">Only fully logged days count toward your averages and the AI report, so a skipped dinner doesn’t look like a 900-kcal day.</p><div class="row"><button class="sm pri" data-act="food-done" data-v="1">Yes, that’s everything</button><button class="sm ghost" data-act="food-done" data-v="0">No, partial</button></div></div>`
   :food.length?`<div class="fsr"><div class="row small">${pill(FS[fs][0],FS[fs][1])}<span class="mute">${fs==='auto'?'not marked, enough logged to count':fs==='partial'?'left out of averages':fs==='open'?'counts once you confirm':'counts in averages'}</span></div><div class="row">${d.foodDone!==true?'<button class="sm ghost" data-act="food-done" data-v="1">Mark complete</button>':''}${d.foodDone!==false&&fs!=='open'?'<button class="sm ghost" data-act="food-done" data-v="0">Mark partial</button>':''}${d.foodDone!=null?'<button class="sm ghost" data-act="food-done" data-v="">Unmark</button>':''}</div></div>`:'';
  const sum0=`<section class="card"><div class="datenav"><button class="sm" data-act="fuel-day" data-n="-1" aria-label="Previous day">‹</button><b>${isT?'Today':fmt(dt)}</b><button class="sm" data-act="fuel-day" data-n="1" aria-label="Next day" ${dt>=today()?'disabled':''}>›</button></div>
-  <div class="frings"><div>${ring(pr/P.protein,'var(--red)',Math.round(pr),'g protein',112,11)}<p class="small">${pr>=P.protein?`<b style="color:var(--green)">Target hit</b>${pr-P.protein>=1?` · +${nf(pr-P.protein)} g`:''}`:left(pr,P.protein,' g')+` of ${P.protein} g`}</p></div><div>${ring(kc/P.kcal,'var(--blue)',nf(kc),'kcal',112,11)}<p class="small">${left(kc,P.kcal,'')} of ${nf(P.kcal)}</p></div></div>
+  <div class="frings"><div>${ring(pr/P.protein,'var(--red)',Math.round(pr),'g protein',112,11)}<p class="small">${pr>=P.protein?`<b style="color:var(--green)">Target hit</b>${pr-P.protein>=1?` · +${nf(pr-P.protein)} g`:''}`:left(pr,P.protein,' g')+` of ${P.protein} g`}</p></div><div>${ring(kc/P.kcal,'var(--blue)',nf(kc),'kcal',112,11)}<p class="small">${left(kc,P.kcal,'')} of ${kcalTxt(P)}</p></div></div>
   ${hasM?`<p class="small mute" style="text-align:center">Carbs ${nf(sum(food,f=>f.c||0))} g · Fat ${nf(sum(food,f=>f.f||0))} g (items with macros only)</p>`:''}${gate}</section>`;
  const q=(ui.fq||'').trim().toLowerCase(),fsg=ui.fseg||'foods',ms=meals();
  const row=(key,n,p,k,sub,conf)=>`<div class="fr" data-n="${esc(n.toLowerCase())}" ${q&&!n.toLowerCase().includes(q)?'hidden':''}><button class="frm" data-act="portion" data-k="${key}"><b>${esc(n)}</b><span>${sub?esc(sub)+' · ':''}${fmtPk(p,k)}${conf==='label'?' <i class="lbl">label</i>':''}</span></button><button class="fadd" data-act="food-add1" data-k="${key}" aria-label="Add ${esc(n)}">+</button></div>`;
@@ -1041,7 +1046,7 @@ function vFuel(){const P=S.settings.profile,dt=ui.fuelDate,d=S.days[dt]||{},food
   ${S.settings.presets.map((x,i)=>`<div class="food"><span>${esc(x.n)}${x.unit?' <span class="small mute">'+esc(x.unit)+'</span>':''}<br><span class="small mute">${fmtPk(x.p,x.k)}${x.c!=null?' · C '+x.c+' g':''}${x.f!=null?' · F '+x.f+' g':''} · ${x.conf==='label'?'pack label':'estimate'}</span></span><button class="sm ghost" data-act="food-new" data-i="${i}" aria-label="Edit ${esc(x.n)}">Edit</button><button class="sm ghost" data-act="lib-del" data-i="${i}" aria-label="Delete ${esc(x.n)}">✕</button></div>`).join('')}
   ${ms.length?`<h3 class="gh">Saved meals</h3>${ms.map((m,i)=>`<div class="food"><span><b>${esc(m.n)}</b><br><span class="small mute">${m.items.map(x=>esc(x.n)).join(' · ')}</span></span><button class="sm ghost" data-act="del-meal" data-i="${i}" aria-label="Delete meal ${esc(m.n)}">✕</button></div>`).join('')}`:''}
   <p class="tiny mute">Protein is what you told me; calories for home food are typical estimates. Check pack labels and mark foods “pack label” once checked. Plant protein: 1, max 2 scoops a day.</p></details></section>`;
- return sum0+addC+logged+lib+`<p class="tiny mute" style="text-align:center;margin:0 8px 16px">Targets: ${P.kcal} kcal (range 2,100–2,300) and ${P.protein} g protein.</p>`}
+ return sum0+addC+logged+lib+`<p class="tiny mute" style="text-align:center;margin:0 8px 16px">Targets: ${kcalTxt(P)} kcal and ${P.protein} g protein.</p>`}
 function portionSheet(){const f=foodByKey(ui.portion.k),q=ui.portion.q,dt=ui.fuelDate;if(!f)return '';
  if(f.meal)return `<h2>${esc(f.n)}</h2><p class="small mute">${f.meal.items.map(x=>esc(x.n)).join(' · ')}</p><p class="tot">${fmtPk(f.p,f.k)}</p><div class="g2"><button class="pri" data-act="portion-add">Add meal</button><button class="ghost" data-act="close">Cancel</button></div>`;
  return `<h2>${esc(f.n)}</h2><p class="small mute">One serving: ${fmtPk(f.p,f.k)}${f.c!=null?' · C '+f.c+' g':''}${f.f!=null?' · F '+f.f+' g':''}${f.conf==='label'?' · pack label':f.conf==='est'?' · estimate':''}</p>
@@ -1197,7 +1202,7 @@ function hkCard(){const h=S.settings.hk||{},st=hkStatus(),fb=MODE==='firebase';
 /* ---------- Me: settings and data ---------- */
 function vMe(){const P=S.settings.profile,st=S.settings;
  const pf=(k,l,t='number')=>`<label>${l}<input id="p-${k}" type="${t}" ${t==='number'?'inputmode="decimal" step="any"':''} data-pf="${k}" value="${esc(P[k]??'')}"></label>`;
- return `<section class="card">${head('Profile &amp; targets')}<div class="g2">${pf('name','Name','text')}${pf('age','Age')}${pf('height','Height (cm)')}${pf('start','Start weight (kg)')}<label>Start date<input id="p-startDate" type="date" data-pf="startDate" value="${esc(P.startDate)}"></label>${pf('goal','Goal weight (kg)')}${pf('kcal','Calories / day')}${pf('protein','Protein g / day')}${pf('steps','Steps / day')}${pf('cardio','Badminton / cardio min')}</div>
+ return `<section class="card">${head('Profile &amp; targets')}<div class="g2">${pf('name','Name','text')}${pf('age','Age')}${pf('height','Height (cm)')}${pf('start','Start weight (kg)')}<label>Start date<input id="p-startDate" type="date" data-pf="startDate" value="${esc(P.startDate)}"></label>${pf('goal','Goal weight (kg)')}${pf('kcalMin','Calories / day, min')}${pf('kcal','Calories / day, max')}${pf('rate','Aim: kg lost / week')}${pf('protein','Protein g / day')}${pf('steps','Steps / day')}${pf('cardio','Badminton / cardio min')}</div>
  <p class="small mute">Set your targets above; they drive the meters, insights and coach report.</p></section>
  <section class="card">${head('About you, for the AI coach')}<label>Goals, lifestyle, diet. Goes into the coach report and stays private.<textarea id="p-about" data-pf="about" rows="4" placeholder="e.g. Objective: lean, defined look. Lifestyle: 2 h/day, late bedtimes, vegetarian-leaning Indian food.">${esc(P.about??ATHLETE)}</textarea></label><p class="tiny mute">For things that happen on one day (illness, a party, travel), use “Note for the coach” on Today instead.</p></section>
  ${hkCard()}
@@ -1233,7 +1238,7 @@ function pickerSheet(){const groups={};Object.keys({...EX,...S.settings.custom})
  <h3 style="margin-top:14px">Create your own</h3><div class="g2" style="margin-top:6px"><label style="grid-column:1/-1">Name<input id="cx-n"></label><label>Muscle<input id="cx-m" placeholder="e.g. Chest"></label><label>Type<select id="cx-t"><option value="c">Compound</option><option value="i">Isolation</option></select></label></div><button class="pri" style="margin-top:8px" data-act="create-ex">Create and add</button>`}
 
 /* ---------- workout ---------- */
-function mkEx(t,ramp){const sg=suggest(t),n=ramp?Math.min(t.s,3):t.s;return {x:t.x,lo:t.lo,hi:t.hi,rest:t.rest,note:sg.note,lastMemo:lastMemo(t.x),memo:'',prev:sg.last?sg.last.sets.map(setTxt):[],sets:Array.from({length:n},()=>({w:sg.w??'',r:'',done:false}))}}
+function mkEx(t,ramp){const sg=suggest(t),n=ramp?Math.min(t.s,2):t.s;return {x:t.x,lo:t.lo,hi:t.hi,rest:t.rest,note:sg.note,lastMemo:lastMemo(t.x),memo:'',prev:sg.last?sg.last.sets.map(setTxt):[],sets:Array.from({length:n},()=>({w:sg.w??'',r:'',done:false}))}}
 function startWorkout(day){if(S.active){setTab('train');return}const ramp=isRamp();const tpl=day==='custom'?[]:(S.settings.programs[day]||[]);
  S.active={id:uid(),day,date:today(),start:Date.now(),ramp,ex:tpl.map(t=>mkEx(t,ramp))};saveLocal();wake(true);ui.tab='train';location.hash='train';render();window.scrollTo(0,0)}
 /* reopen a saved workout in the session editor; the saved copy is untouched until Save changes */
